@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="DD CRM">
 <title>DD CRM</title>
+<meta name="claude:search" content="A private customer directory for a Lynx liquid-handler sales territory. Search accounts, sites, people and instrument serial numbers, see each account's org chart, sites and instruments, and answer review questions about who is connected to whom. A personal CRM and contact lookup.">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#69707d;--line:#e3e6eb;--acc:#0b6bcb;--east:#0f7b4a;--west:#9a5b00;--warn:#b3261e;--chip:#eef1f5}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e8eaee;--mute:#9aa1ad;--line:#2a2f39;--acc:#5aa8ff;--east:#4cc38a;--west:#e0a84a;--warn:#ff8a80;--chip:#222733}}
@@ -167,15 +168,19 @@ function badge(){ const n=D.questions.filter(q=>q.status==='open'&&!answers()[q.
 function answerOpt(id,i){ const q=D.questions.find(x=>x.id===id); answer(id,q.options[i]); }
 function exportAnswers(){
   const a=answers(); const qs=D.questions.filter(q=>a[q.id]);
-  const facts={run:`${new Date().toISOString().slice(0,10)}-app-answers`,summary:`Answers from the DD CRM app (${qs.length}).`,
+  const facts={run:`${new Date().toLocaleDateString('en-CA')}-app-answers`,summary:`Answers from the DD CRM app (${qs.length}).`,
     questions:qs.map(q=>({id:q.id,status:'answered',answer:a[q.id].answer,answered_at:a[q.id].at}))};
-  const b=new Blob([JSON.stringify(facts,null,2)],{type:'application/json'}); const u=URL.createObjectURL(b);
-  const l=document.createElement('a'); l.href=u; l.download=facts.run+'.json'; l.click();
+  const txt=JSON.stringify(facts,null,2), out=$('ansout');
+  out.hidden=false; out.textContent=txt;
+  const done=m=>{$('ansmsg').textContent=m};
+  try{ navigator.clipboard.writeText(txt).then(()=>done('Copied. Paste it to Claude, or run /dd-crm and paste it there.'),()=>done('Select the text below and copy it.')); }
+  catch(e){ done('Select the text below and copy it.'); }
 }
 function questions(){
   const a=answers(); const open=D.questions.filter(q=>q.status==='open');
   $('view').innerHTML=`<div class="card"><h1>Questions</h1><div class="small mute">Where the data is ambiguous: who is connected to whom, who the real customer is, which SN. Your answers go into the next /dd-crm run.</div>
-   <div style="margin-top:8px"><a onclick="exportAnswers()">Export answers (${Object.keys(a).length})</a></div></div>`+
+   <div style="margin-top:8px"><a onclick="exportAnswers()">Copy answers (${Object.keys(a).length})</a> <span id="ansmsg" class="small mute"></span>
+   <pre id="ansout" hidden style="white-space:pre-wrap;font-size:12px;max-height:200px;overflow:auto"></pre></div></div>`+
    open.map(q=>`<div class="card">${chip(q.topic)} ${a[q.id]?chip('answered: '+a[q.id].answer):''}<h2 style="margin-top:6px">${esc(q.question)}</h2>
     <div class="small mute">${(q.about||[]).map(x=>P[x]?plink(x):SYS[x]?slink(x):A[x]?alink(x):esc(x)).join(' · ')}</div>
     <div style="margin-top:8px">${(q.options||[]).map((o,i)=>`<button onclick="answerOpt('${q.id}',${i})" style="margin:3px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${esc(o)}</button>`).join('')}

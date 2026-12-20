@@ -7,7 +7,7 @@ A single HTML file, `app/dist/dd-crm.html`, built by `crm/tools/build.py` with t
 - **Search:** accounts, people, sites, serial numbers, quote numbers.
 - **Account page:** counts, org chart (solid lines for `reports_to`, dashed for dotted lines), one card per site with its Lynx units and people, recent conversations, quotes, "Buys via" channels.
 - **Territory switch:** East (default), All, West. Western sites show as a one-line "outside this territory" note.
-- **Questions:** open review questions with one-tap answers and *Export answers*.
+- **Questions:** open review questions with one-tap answers and *Copy answers*.
 - **Data as of / Check for updates:** shows when the data was built and the date of the last CRM run, and says when it is stale.
 
 Because the file holds customer contact data, keep it private. Don't email it or put it in a public place.

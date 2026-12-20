@@ -4,7 +4,7 @@
 
 1. **Look something up:** open the app (`04-apps`). Type an account, person, site, serial number or quote number.
 2. **Add what's new:** run `/dd-crm` in Claude Code. It reads email since the last run, writes a facts file, applies it, rebuilds and pushes.
-3. **Answer questions:** the app's *Questions* page lists ambiguities (who reports to whom, which SN, who the real customer is). Tap an answer, then *Export answers*. The next `/dd-crm` run applies the exported file.
+3. **Answer questions:** the app's *Questions* page lists ambiguities (who reports to whom, which SN, who the real customer is). Tap an answer, then *Copy answers*. The next `/dd-crm` run applies the exported file.
 4. **Tell Claude directly:** "Jane Doe is in Building 2" becomes a `user_stated` fact in the next facts file.
 
 ## Update cycle
