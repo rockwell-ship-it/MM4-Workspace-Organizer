@@ -11,7 +11,9 @@ Facts file shape:
   "people":  [{"email":..., "fields": {...}, "confidence":..., "source":...}],
   "systems": [{"sn":..., "fields": {...}, "source":...}],
   "links":   [{"email":..., "sn":..., "role":..., "confidence":..., "source":..., "note":...}],
-  "relationships": [{"from":..., "to":..., "type": "reports_to|dotted_line|introduced_by|same_team|purchaser_for", ...}],
+  "accounts": [{"id":..., "name":..., "type": "customer|prospect|channel|vendor|partner", "channel_kind":..., ...}],
+  "relationships": [{"from":..., "to":..., "type": "reports_to|dotted_line|introduced_by|same_team|purchaser_for|purchased_via", ...}],
+  "questions": [{"id":..., "topic":..., "question":..., "options": [...], "about": [...], "status": "open", "source":...}],
   "interactions": [{"id": thread_id, "date":..., "subject":..., "people": [...], "sns": [...], "summary":..., "source":...}]
 }
 """
@@ -25,6 +27,12 @@ from crmlib import ROOT, Store  # noqa: E402
 def apply(path, store):
     f = json.loads(Path(path).read_text())
     n0 = len(store.changes)
+    for a in f.get("accounts", []):
+        store.upsert("accounts", a["id"], {k: v for k, v in a.items() if k != "id"}, overwrite=True)
+    for q in f.get("questions", []):
+        # An answer (from the app's "Export answers") closes the question; /dd-crm then turns it into facts.
+        store.upsert("questions", q["id"], {k: v for k, v in q.items() if k != "id"},
+                     overwrite=q.get("status") == "answered")
     for s in f.get("sites", []):
         store.upsert("sites", s["id"], {k: v for k, v in s.items() if k != "id"}, overwrite=True)
     for p in f.get("people", []):
@@ -51,7 +59,7 @@ def log(f, nchanges, path):
     lf = ROOT / "logs" / f"{day}.md"
     lf.parent.mkdir(exist_ok=True)
     head = "" if lf.exists() else f"# CRM update log {day}\n\n"
-    counts = {k: len(f.get(k, [])) for k in ("sites", "people", "systems", "links", "relationships", "interactions")}
+    counts = {k: len(f.get(k, [])) for k in ("accounts", "questions", "sites", "people", "systems", "links", "relationships", "interactions")}
     with lf.open("a") as h:
         h.write(f"{head}## {f.get('run', Path(path).stem)}\n\n{f.get('summary', '')}\n\n"
                 f"- facts file: `{Path(path).relative_to(ROOT)}`\n- facts: {counts}\n- field changes: {nchanges}\n\n")

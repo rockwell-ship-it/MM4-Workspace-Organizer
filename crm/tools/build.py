@@ -7,7 +7,7 @@
 
 Both outputs are rebuilt on every run and are git-ignored; the JSONL files are the source of truth.
 """
-import json, sqlite3, sys
+import datetime, json, sqlite3, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,6 +40,9 @@ def build_sqlite(st, path):
 def build_app(st, out):
     tpl = (REPO / "app" / "index.html").read_text()
     data = {e: list(st.t[e].values()) for e in ENTITIES}
+    logs = sorted((ROOT / "logs").glob("*.md"))
+    data["meta"] = {"built_at": datetime.datetime.now().isoformat(timespec="minutes"),
+                    "last_run": logs[-1].stem if logs else None}
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = tpl.replace('<script src="data.js"></script>', f"<script>window.CRM={blob};</script>")
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -9,12 +9,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
-ENTITIES = ["accounts", "sites", "people", "relationships", "systems", "quotes", "interactions"]
+ENTITIES = ["accounts", "sites", "people", "relationships", "systems", "quotes", "interactions", "questions"]
 ID_KEY = {"accounts": "id", "sites": "id", "people": "email", "relationships": "id",
-          "systems": "sn", "quotes": "number", "interactions": "id"}
+          "systems": "sn", "quotes": "number", "interactions": "id", "questions": "id"}
 CONFIDENCE = ("verified", "user_stated", "inferred", "needs_review")
 RANK = {"verified": 0, "user_stated": 0, "inferred": 1, "needs_review": 2}
 SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|company|co|pharmaceuticals?|therapeutics|plc|ag|sa|gmbh)\b")
+
+
+# Account types. "channel" = buys our equipment on behalf of an end customer
+# (distributor, leasing or finance company). Never the customer itself.
+ACCOUNT_TYPES = ("customer", "prospect", "channel", "vendor", "partner", "internal")
+RELATIONSHIP_TYPES = ("reports_to", "dotted_line", "same_team", "introduced_by", "purchaser_for",
+                      "purchased_via", "works_at")
 
 
 def norm_name(s):

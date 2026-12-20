@@ -38,12 +38,13 @@ a{color:var(--acc);text-decoration:none;cursor:pointer}
 <header><div class="bar">
   <span class="brand" onclick="go('')">DD CRM</span>
   <input id="q" type="search" placeholder="Search people, accounts, sites, SN, quote…" autocomplete="off">
+  <a id="qbtn" onclick="go('questions')" title="Open questions" class="chip" style="font-size:14px;padding:6px 10px"></a>
   <select id="region" title="Territory"><option value="Eastern">East</option><option value="all">All</option><option value="Western">West</option></select>
 </div></header>
 <main id="view"></main>
 <script src="data.js"></script>
 <script>
-const D = window.CRM || {accounts:[],sites:[],people:[],relationships:[],systems:[],quotes:[],interactions:[]};
+const D = Object.assign({accounts:[],sites:[],people:[],relationships:[],systems:[],quotes:[],interactions:[],questions:[],meta:{}}, window.CRM||{});
 const by = (arr,k)=>Object.fromEntries(arr.map(r=>[r[k],r]));
 const A = by(D.accounts,'id'), S = by(D.sites,'id'), P = by(D.people,'email'), SYS = by(D.systems,'sn');
 const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -109,7 +110,7 @@ function account(id){
   const sys=D.systems.filter(s=>s.account===id);
   const qs=D.quotes.filter(q=>q.account===id).sort((x,y)=>y.date.localeCompare(x.date));
   const mine=qs.filter(q=>q.salesperson==='Seth Rockwell');
-  let h=`<div class="card"><h1>${esc(a.name)}</h1><div class="mute small">${esc((a.domains||[]).join(', '))}</div>
+  let h=`<div class="card"><h1>${esc(a.name)} ${a.type&&a.type!=='customer'?chip(a.type+(a.channel_kind?' · '+a.channel_kind:'')):''}</h1><div class="mute small">${esc((a.domains||[]).join(', '))}</div>${channelLine(id)}${a.canonical?`<div class="small">Duplicate of ${alink(a.canonical)}</div>`:''}${a.notes?`<div class="small">${esc(a.notes)}</div>`:''}
    <div class="kpis"><span><b>${ppl.length}</b>people</span><span><b>${sys.length}</b>Lynx</span><span><b>${sites.length}</b>sites</span><span><b>${mine.length}</b>your quotes</span></div></div>`;
   h+=orgTree(id);
   const groups=[...sites.map(s=>s.id),null];
@@ -157,20 +158,55 @@ function system(sn){
    ${s.notes?`<p class="small">${esc(s.notes)}</p>`:''}</div>
    <div class="card"><h2>People</h2>${(s.people||[]).map(x=>`<div class="row"><div>${plink(x.email)} ${chip(x.role)} ${conf(x.confidence)}<div class="small mute">${esc(P[x.email]?.title||'')} ${x.note?'· '+esc(x.note):''}</div></div><div class="small mute">${esc(x.source||'')}</div></div>`).join('')||'<span class="mute">No linked contacts yet</span>'}</div>`;
 }
+// ---- Review questions. Answers are kept on this device (or in the artifact store when published)
+// and exported as a facts file that /dd-crm applies, so git stays the source of truth.
+const ANS_KEY='ddcrm.answers';
+const answers=()=>JSON.parse(localStorage.getItem(ANS_KEY)||'{}');
+function answer(id,val){ const a=answers(); a[id]={answer:val,at:new Date().toISOString()}; localStorage.setItem(ANS_KEY,JSON.stringify(a)); questions(); badge(); }
+function badge(){ const n=D.questions.filter(q=>q.status==='open'&&!answers()[q.id]).length; $('qbtn').textContent=n?`${n} questions`:'✓ no questions'; }
+function answerOpt(id,i){ const q=D.questions.find(x=>x.id===id); answer(id,q.options[i]); }
+function exportAnswers(){
+  const a=answers(); const qs=D.questions.filter(q=>a[q.id]);
+  const facts={run:`${new Date().toISOString().slice(0,10)}-app-answers`,summary:`Answers from the DD CRM app (${qs.length}).`,
+    questions:qs.map(q=>({id:q.id,status:'answered',answer:a[q.id].answer,answered_at:a[q.id].at}))};
+  const b=new Blob([JSON.stringify(facts,null,2)],{type:'application/json'}); const u=URL.createObjectURL(b);
+  const l=document.createElement('a'); l.href=u; l.download=facts.run+'.json'; l.click();
+}
+function questions(){
+  const a=answers(); const open=D.questions.filter(q=>q.status==='open');
+  $('view').innerHTML=`<div class="card"><h1>Questions</h1><div class="small mute">Where the data is ambiguous: who is connected to whom, who the real customer is, which SN. Your answers go into the next /dd-crm run.</div>
+   <div style="margin-top:8px"><a onclick="exportAnswers()">Export answers (${Object.keys(a).length})</a></div></div>`+
+   open.map(q=>`<div class="card">${chip(q.topic)} ${a[q.id]?chip('answered: '+a[q.id].answer):''}<h2 style="margin-top:6px">${esc(q.question)}</h2>
+    <div class="small mute">${(q.about||[]).map(x=>P[x]?plink(x):SYS[x]?slink(x):A[x]?alink(x):esc(x)).join(' · ')}</div>
+    <div style="margin-top:8px">${(q.options||[]).map((o,i)=>`<button onclick="answerOpt('${q.id}',${i})" style="margin:3px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${esc(o)}</button>`).join('')}
+    <input placeholder="Or type an answer…" onkeydown="if(event.key==='Enter')answer('${q.id}',this.value)" style="width:100%;margin-top:6px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></div></div>`).join('');
+}
+function channelLine(id){
+  const via=D.relationships.filter(r=>r.type==='purchased_via'&&r.from===id).map(r=>alink(r.to));
+  const forr=D.relationships.filter(r=>r.type==='purchased_via'&&r.to===id).map(r=>alink(r.from));
+  return (via.length?`<div class="small">Buys via ${via.join(', ')}</div>`:'')+(forr.length?`<div class="small">Channel buyer for ${forr.join(', ')} — not the customer</div>`:'');
+}
 function home(){
   const east=D.systems.filter(s=>s.region==='Eastern').length;
-  const top=D.accounts.map(a=>({a,n:D.people.filter(p=>p.account===a.id).length,s:D.systems.filter(s=>s.account===a.id&&inRegion(s.region)).length})).filter(x=>x.n||x.s).sort((x,y)=>(y.n+y.s*3)-(x.n+x.s*3)).slice(0,24);
-  $('view').innerHTML=`<div class="card"><h1>Accounts</h1><div class="mute small">${D.people.length} people · ${D.systems.length} Lynx (${east} East) · ${D.quotes.length} quotes</div></div>
+  const top=D.accounts.filter(a=>a.type!=='channel'&&!a.canonical).map(a=>({a,n:D.people.filter(p=>p.account===a.id).length,s:D.systems.filter(s=>s.account===a.id&&inRegion(s.region)).length})).filter(x=>x.n||x.s).sort((x,y)=>(y.n+y.s*3)-(x.n+x.s*3)).slice(0,24);
+  $('view').innerHTML=`<div class="card"><h1>Accounts</h1><div class="mute small">${D.people.length} people · ${D.systems.length} Lynx (${east} East) · ${D.quotes.length} quotes</div>
+  <div class="small" style="margin-top:6px">Data as of <b>${esc(D.meta.built_at||'?')}</b> · last CRM run <b>${esc(D.meta.last_run||'?')}</b> · <a onclick="checkUpdates()">Check for updates</a> <span id="upd" class="mute"></span></div></div>
   <div class="grid">${top.map(x=>`<div class="card">${alink(x.a.id)}<div class="small mute">${x.n} people · ${x.s} systems in view</div></div>`).join('')}</div>`;
+}
+async function checkUpdates(){
+  const el=$('upd'); el.textContent='checking…';
+  try{ if(window.ddcrmCheckUpdates){ el.textContent=await window.ddcrmCheckUpdates(D.meta); return; } }catch(e){ el.textContent='check failed: '+e.message; return; }
+  const days=Math.round((Date.now()-new Date(D.meta.built_at))/864e5);
+  el.textContent= days>7 ? `${days} days old — run /dd-crm, then pull and rebuild` : `${days} day(s) old`;
 }
 function route(){
   const h=decodeURIComponent(location.hash.slice(1)); const [k,...rest]=h.split('/'); const v=rest.join('/');
-  if(k==='a') account(v); else if(k==='p') person(v); else if(k==='s') system(v); else if(k==='q') search(v); else home();
+  if(k==='questions') questions(); else if(k==='a') account(v); else if(k==='p') person(v); else if(k==='s') system(v); else if(k==='q') search(v); else home();
   window.scrollTo(0,0);
 }
 let t; $('q').addEventListener('input',e=>{clearTimeout(t);t=setTimeout(()=>{ if(e.target.value.trim()) history.replaceState(null,'','#q/'+encodeURIComponent(e.target.value)); search(e.target.value); },150);});
 regionSel.addEventListener('change',()=>{localStorage.setItem('ddcrm.region',regionSel.value);route();});
-window.addEventListener('hashchange',route); route();
+window.addEventListener('hashchange',route); badge(); route();
 </script>
 </body>
 </html>

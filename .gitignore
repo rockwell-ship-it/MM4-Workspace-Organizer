@@ -10,3 +10,4 @@ __pycache__/
 crm/data/
 crm/facts/
 crm/logs/
+crm/rooms/
