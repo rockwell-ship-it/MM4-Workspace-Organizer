@@ -71,7 +71,7 @@ class Store:
         for f, v in fields.items():
             if empty(v):
                 continue
-            if f == "warehouse_ids":
+            if f in ("warehouse_ids", "domains", "sources"):
                 cur = rec.setdefault(f, [])
                 for x in v:
                     if x not in cur:
