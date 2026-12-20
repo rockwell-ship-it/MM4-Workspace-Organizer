@@ -1,0 +1,12 @@
+crm/build/
+app/dist/
+app/data.js
+__pycache__/
+*.pyc
+.DS_Store
+
+# Customer contact data: kept out of git while this repository is PUBLIC.
+# Remove these three lines only after the repository is made private.
+crm/data/
+crm/facts/
+crm/logs/

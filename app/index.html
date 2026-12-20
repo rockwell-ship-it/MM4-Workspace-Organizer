@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DD CRM">
+<title>DD CRM</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#69707d;--line:#e3e6eb;--acc:#0b6bcb;--east:#0f7b4a;--west:#9a5b00;--warn:#b3261e;--chip:#eef1f5}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#e8eaee;--mute:#9aa1ad;--line:#2a2f39;--acc:#5aa8ff;--east:#4cc38a;--west:#e0a84a;--warn:#ff8a80;--chip:#222733}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line)}
+.bar{display:flex;gap:8px;align-items:center;max-width:980px;margin:0 auto}
+.brand{font-weight:700;cursor:pointer;white-space:nowrap}
+input[type=search]{flex:1;min-width:0;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+select{font-size:14px;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+main{max-width:980px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 8px}h3{font-size:14px;margin:12px 0 6px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.mute{color:var(--mute)}.small{font-size:13px}
+a{color:var(--acc);text-decoration:none;cursor:pointer}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--chip);margin:2px 4px 2px 0;white-space:nowrap}
+.East{color:var(--east)}.West,.Western{color:var(--west)}.Eastern{color:var(--east)}
+.conf-inferred,.conf-needs_review{border:1px dashed var(--mute)}
+.conf-needs_review{color:var(--warn)}
+.tree{list-style:none;padding-left:0;margin:0}.tree ul{list-style:none;padding-left:18px;border-left:2px solid var(--line);margin:4px 0 4px 6px}
+.tree li{margin:4px 0}.dotted{border-left:2px dashed var(--mute)!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.sn{font-family:ui-monospace,Menlo,monospace;font-weight:600}
+.kpis{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}.kpis b{font-size:18px;display:block}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <span class="brand" onclick="go('')">DD CRM</span>
+  <input id="q" type="search" placeholder="Search people, accounts, sites, SN, quote…" autocomplete="off">
+  <select id="region" title="Territory"><option value="Eastern">East</option><option value="all">All</option><option value="Western">West</option></select>
+</div></header>
+<main id="view"></main>
+<script src="data.js"></script>
+<script>
+const D = window.CRM || {accounts:[],sites:[],people:[],relationships:[],systems:[],quotes:[],interactions:[]};
+const by = (arr,k)=>Object.fromEntries(arr.map(r=>[r[k],r]));
+const A = by(D.accounts,'id'), S = by(D.sites,'id'), P = by(D.people,'email'), SYS = by(D.systems,'sn');
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const regionSel = $('region'); regionSel.value = localStorage.getItem('ddcrm.region') || 'Eastern';
+const inRegion = r => regionSel.value==='all' || (r||'Unknown')===regionSel.value || (regionSel.value==='Eastern' && (!r||r==='Unknown'));
+const personRegion = p => p.site && S[p.site] ? S[p.site].region : null;
+const sysOf = email => D.systems.filter(s=>(s.people||[]).some(x=>x.email===email));
+const chip = (t,cls='') => `<span class="chip ${cls}">${esc(t)}</span>`;
+const conf = c => c && c!=='verified' && c!=='user_stated' ? chip(c.replace('_',' '),'conf-'+c) : '';
+const pname = e => P[e]?.name || e;
+const plink = e => `<a onclick="go('p/${encodeURIComponent(e)}')">${esc(pname(e))}</a>`;
+const slink = sn => `<a class="sn" onclick="go('s/${encodeURIComponent(sn)}')">${esc(sn)}</a>`;
+const alink = id => `<a onclick="go('a/${encodeURIComponent(id)}')">${esc(A[id]?.name||id)}</a>`;
+const money = n => n==null?'':'$'+Math.round(n).toLocaleString();
+function go(h){ location.hash = h; }
+
+function search(q){
+  q=q.trim().toLowerCase(); if(!q) return home();
+  const hit = (...xs)=>xs.some(x=>String(x??'').toLowerCase().includes(q));
+  const accs = D.accounts.filter(a=>hit(a.name,a.id,(a.domains||[]).join(' ')));
+  const ppl = D.people.filter(p=>hit(p.name,p.email,p.title,p.department,p.group,A[p.account]?.name,S[p.site]?.name) && inRegion(personRegion(p)));
+  const sys = D.systems.filter(s=>hit(s.sn,s.configuration,s.account_label,A[s.account]?.name,S[s.site]?.address) && inRegion(s.region));
+  const qs = D.quotes.filter(x=>hit(x.number,x.customer_name,x.company,x.reference)).slice(0,30);
+  let h='';
+  if(accs.length) h+=`<div class="card"><h2>Accounts</h2>${accs.slice(0,15).map(a=>`<div class="row">${alink(a.id)}<span class="mute small">${D.people.filter(p=>p.account===a.id).length} people · ${D.systems.filter(s=>s.account===a.id).length} systems</span></div>`).join('')}</div>`;
+  if(ppl.length) h+=`<div class="card"><h2>People</h2>${ppl.slice(0,60).map(personRow).join('')}</div>`;
+  if(sys.length) h+=`<div class="card"><h2>Lynx systems</h2>${sys.slice(0,40).map(sysRow).join('')}</div>`;
+  if(qs.length) h+=`<div class="card"><h2>Quotes</h2>${qs.map(quoteRow).join('')}</div>`;
+  $('view').innerHTML = h || `<div class="card mute">No matches for “${esc(q)}” in ${regionSel.selectedOptions[0].text}.</div>`;
+}
+function personRow(p){
+  const sy = sysOf(p.email).map(s=>s.sn);
+  return `<div class="row"><div>${plink(p.email)} ${conf(p.confidence)}<div class="mute small">${esc([p.title,p.department].filter(Boolean).join(' · ')||p.email)}</div>
+  <div class="small">${esc(A[p.account]?.name||'')}${p.site?` · ${esc(S[p.site]?.name||'')}`:''}</div></div>
+  <div class="small" style="text-align:right">${sy.map(slink).join(' ')}${(p.role_tags||[]).map(t=>'<br>'+chip(t)).join('')}</div></div>`;
+}
+function sysRow(s){
+  return `<div class="row"><div>${slink(s.sn)} <span class="small ${esc(s.region)}">${esc(s.region||'')}</span><div class="mute small">${esc(s.configuration||'')}</div><div class="small">${s.account?alink(s.account):''} ${esc(S[s.site]?.name||S[s.site]?.address||'')}</div></div>
+  <div class="small" style="text-align:right">${(s.people||[]).map(x=>plink(x.email)+' '+chip(x.role)+conf(x.confidence)).join('<br>')}</div></div>`;
+}
+const quoteRow = x => `<div class="row"><div><b>${esc(x.number)}</b> <span class="mute small">${esc(x.date)}</span><div class="small">${esc(x.customer_name)} · ${esc(x.reference||'')}</div></div><div class="small" style="text-align:right">${money(x.total)}<br>${chip(x.status||'')}<br><span class="mute">${esc(x.salesperson||'')}</span></div></div>`;
+
+function orgTree(acct){
+  const ppl = D.people.filter(p=>p.account===acct && inRegion(personRegion(p)));
+  const rel = D.relationships.filter(r=>P[r.from]?.account===acct||P[r.to]?.account===acct);
+  const up = {}; rel.forEach(r=>{ if(['reports_to','same_team','dotted_line'].includes(r.type)) (up[r.to] ||= []).push(r); });
+  const child = new Set(rel.filter(r=>r.type!=='introduced_by').map(r=>r.from));
+  const roots = Object.keys(up).filter(e=>!child.has(e));
+  if(!roots.length) return '';
+  const seen=new Set();
+  const node = (e,r)=>{ if(seen.has(e)) return ''; seen.add(e); const p=P[e]||{};
+    const kids=(up[e]||[]);
+    return `<li ${r?.type==='dotted_line'?'class="dotted"':''}>${plink(e)} <span class="mute small">${esc(p.title||'')}</span>${r?' '+chip(r.type.replace('_',' '),'conf-'+r.confidence):''}
+      ${sysOf(e).map(s=>' '+slink(s.sn)).join('')}${kids.length?`<ul>${kids.map(k=>node(k.from,k)).join('')}</ul>`:''}</li>`; };
+  const intro = rel.filter(r=>r.type==='introduced_by').map(r=>`<div class="small mute">${plink(r.from)} introduced by ${plink(r.to)}</div>`).join('');
+  return `<div class="card"><h2>Org chart</h2><ul class="tree">${roots.map(r=>node(r)).join('')}</ul>${intro}<div class="small mute" style="margin-top:6px">Solid = reports to / same team · dashed = dotted line · dashed chip = inferred</div></div>`;
+}
+function account(id){
+  const a=A[id]; if(!a) return home();
+  const sites=D.sites.filter(s=>s.account===id);
+  const ppl=D.people.filter(p=>p.account===id);
+  const sys=D.systems.filter(s=>s.account===id);
+  const qs=D.quotes.filter(q=>q.account===id).sort((x,y)=>y.date.localeCompare(x.date));
+  const mine=qs.filter(q=>q.salesperson==='Seth Rockwell');
+  let h=`<div class="card"><h1>${esc(a.name)}</h1><div class="mute small">${esc((a.domains||[]).join(', '))}</div>
+   <div class="kpis"><span><b>${ppl.length}</b>people</span><span><b>${sys.length}</b>Lynx</span><span><b>${sites.length}</b>sites</span><span><b>${mine.length}</b>your quotes</span></div></div>`;
+  h+=orgTree(id);
+  const groups=[...sites.map(s=>s.id),null];
+  const hidden=sites.filter(s=>!inRegion(s.region));
+  if(hidden.length) h+=`<div class="card small mute">Outside this territory (switch to All to show): ${hidden.map(s=>`<b class="${esc(s.region)}">${esc(s.region)}</b> ${esc(s.name||s.address)}`).join(' · ')}</div>`;
+  h+='<div class="grid">';
+  for(const sid of groups){
+    const s=sid?S[sid]:null; const reg=s?.region;
+    if(sid && !inRegion(reg)) continue;
+    const sp=ppl.filter(p=>(p.site||null)===sid), ss=sys.filter(x=>(x.site||null)===sid);
+    if(!sid && !sp.length && !ss.length) continue;
+    h+=`<div class="card"><h2>${s?esc(s.name||s.address):'Site unknown'} ${s?`<span class="small ${esc(reg)}">${esc(reg)}</span>`:''}</h2>
+      ${s?.owner_rep?`<div class="small mute">${esc(s.owner_rep)}</div>`:''}${s?.notes?`<div class="small">${esc(s.notes)}</div>`:''}
+      ${ss.length?`<h3>Systems</h3>${ss.map(sysRow).join('')}`:''}
+      ${sp.length?`<h3>People (${sp.length})</h3>${sp.sort((x,y)=>(y.gmail_threads||0)-(x.gmail_threads||0)).map(personRow).join('')}`:''}</div>`;
+  }
+  h+='</div>';
+  const ints=D.interactions.filter(i=>i.account===id).sort((x,y)=>y.date.localeCompare(x.date));
+  if(ints.length) h+=`<div class="card"><h2>Conversations</h2>${ints.map(i=>`<div class="row"><div><b>${esc(i.subject)}</b> <span class="mute small">${esc(i.date)}</span><div class="small">${esc(i.summary)}</div></div></div>`).join('')}</div>`;
+  if(qs.length) h+=`<div class="card"><h2>Quotes (${qs.length})</h2>${qs.slice(0,50).map(quoteRow).join('')}</div>`;
+  $('view').innerHTML=h;
+}
+function person(e){
+  const p=P[e]; if(!p) return home();
+  const rel=D.relationships.filter(r=>r.from===e||r.to===e);
+  const qs=D.quotes.filter(q=>p.name && q.customer_name && q.customer_name.toLowerCase()===p.name.replace(/,.*$/,'').toLowerCase());
+  const ints=D.interactions.filter(i=>(i.people||[]).includes(e));
+  $('view').innerHTML=`<div class="card"><h1>${esc(p.name||e)}</h1>${conf(p.confidence)}
+   <div>${esc([p.title,p.department].filter(Boolean).join(' · '))}</div>
+   <div class="small">${p.account?alink(p.account):''} ${p.site?'· '+esc(S[p.site]?.name||''):''} ${p.site?`<span class="${esc(S[p.site]?.region)}">${esc(S[p.site]?.region||'')}</span>`:''}</div>
+   <div class="small" style="margin-top:6px"><a href="mailto:${esc(e)}">${esc(e)}</a>${p.phone?` · <a href="tel:${esc(String(p.phone).replace(/[^0-9+]/g,''))}">${esc(p.phone)}</a>`:''}</div>
+   ${p.group?`<div class="small">Group: ${esc(p.group)}</div>`:''}${(p.role_tags||[]).map(t=>chip(t)).join('')}
+   ${p.notes?`<p class="small">${esc(p.notes)}</p>`:''}
+   <div class="small mute">Seen in email ${esc(p.first_seen||'?')} → ${esc(p.last_seen||'?')} · ${p.gmail_threads||0} threads · with ${esc(p.dd_contacts||'')}</div></div>
+   ${sysOf(e).length?`<div class="card"><h2>Instruments</h2>${sysOf(e).map(sysRow).join('')}</div>`:''}
+   ${rel.length?`<div class="card"><h2>Relationships</h2>${rel.map(r=>`<div class="row"><div>${plink(r.from)} <span class="mute">${esc(r.type.replace('_',' '))}</span> ${plink(r.to)} ${conf(r.confidence)}${r.note?`<div class="small mute">${esc(r.note)}</div>`:''}</div></div>`).join('')}</div>`:''}
+   ${ints.length?`<div class="card"><h2>Conversations</h2>${ints.map(i=>`<div class="row"><div><b>${esc(i.subject)}</b> <span class="mute small">${esc(i.date)}</span><div class="small">${esc(i.summary)}</div></div></div>`).join('')}</div>`:''}
+   ${qs.length?`<div class="card"><h2>Quotes in their name</h2>${qs.map(quoteRow).join('')}</div>`:''}`;
+}
+function system(sn){
+  const s=SYS[sn]; if(!s) return home();
+  $('view').innerHTML=`<div class="card"><h1 class="sn">${esc(sn)}</h1><div>${esc(s.configuration||'')}</div>
+   <div class="small">${s.account?alink(s.account):''} · ${esc(S[s.site]?.name||S[s.site]?.address||'site unknown')} <span class="${esc(s.region)}">${esc(s.region||'')}</span></div>
+   <div class="small" style="margin-top:6px">${[['Status',s.status],['Installed',s.install_date],['Last PM',s.last_known_pm],['Sales order',s.salesorder],['Contract',s.contract_status],['Contract end',s.contract_end]].filter(x=>x[1]).map(x=>`${x[0]}: <b>${esc(x[1])}</b>`).join(' · ')}</div>
+   ${s.notes?`<p class="small">${esc(s.notes)}</p>`:''}</div>
+   <div class="card"><h2>People</h2>${(s.people||[]).map(x=>`<div class="row"><div>${plink(x.email)} ${chip(x.role)} ${conf(x.confidence)}<div class="small mute">${esc(P[x.email]?.title||'')} ${x.note?'· '+esc(x.note):''}</div></div><div class="small mute">${esc(x.source||'')}</div></div>`).join('')||'<span class="mute">No linked contacts yet</span>'}</div>`;
+}
+function home(){
+  const east=D.systems.filter(s=>s.region==='Eastern').length;
+  const top=D.accounts.map(a=>({a,n:D.people.filter(p=>p.account===a.id).length,s:D.systems.filter(s=>s.account===a.id&&inRegion(s.region)).length})).filter(x=>x.n||x.s).sort((x,y)=>(y.n+y.s*3)-(x.n+x.s*3)).slice(0,24);
+  $('view').innerHTML=`<div class="card"><h1>Accounts</h1><div class="mute small">${D.people.length} people · ${D.systems.length} Lynx (${east} East) · ${D.quotes.length} quotes</div></div>
+  <div class="grid">${top.map(x=>`<div class="card">${alink(x.a.id)}<div class="small mute">${x.n} people · ${x.s} systems in view</div></div>`).join('')}</div>`;
+}
+function route(){
+  const h=decodeURIComponent(location.hash.slice(1)); const [k,...rest]=h.split('/'); const v=rest.join('/');
+  if(k==='a') account(v); else if(k==='p') person(v); else if(k==='s') system(v); else if(k==='q') search(v); else home();
+  window.scrollTo(0,0);
+}
+let t; $('q').addEventListener('input',e=>{clearTimeout(t);t=setTimeout(()=>{ if(e.target.value.trim()) history.replaceState(null,'','#q/'+encodeURIComponent(e.target.value)); search(e.target.value); },150);});
+regionSel.addEventListener('change',()=>{localStorage.setItem('ddcrm.region',regionSel.value);route();});
+window.addEventListener('hashchange',route); route();
+</script>
+</body>
+</html>
